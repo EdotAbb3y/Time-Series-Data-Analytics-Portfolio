@@ -1,0 +1,411 @@
+---
+title: 'MA32024: Coursework Laboratory'
+author: 'James Foadi'
+date: 'Week 23 - 2025-26'
+output:
+  pdf_document: default
+  html_document:
+    df_print: paged
+fig_width: 6 
+fig_height: 4
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+solution<-TRUE
+```
+
+
+# Aims of the session
+This *coursework laboratory* helps you preparing for coursework. This consists 
+of a simulated ARIMA time series. You are expected to use the concepts and 
+methods of statistical inference acquired during the lectures, to find out the 
+most appropriate model/s for the time series. After this session, you should be 
+able to:
+
+* establish whether the time series is stationary, using a variety of methods
+
+* determine the orders $p,d,q$ of the ARIMA($p,d,q$) process used to model the 
+time series
+
+* estimate the parameters $\alpha_i, \beta_i, \sigma^2$ of the relevant ARIMA 
+process ($\mu$, the mean of $X_t$, is zero in the coursework simulation)
+
+* check whether the model found agrees with the observations.
+
+The above actions are essentially those included in the Box-Jenkins methodology, which you have seen in lecture 09.
+
+# Important warning for the coursework
+It is possible to analyse time series using a wide variety of tools (in R, in 
+other programming languages, or with generative AI). You are welcome to explore 
+these options. However, because this coursework contributes to your final mark 
+for MA32024, the emphasis is on your statistical reasoning: what you did, why you 
+did it, what assumptions you relied on, and what the output means in the context 
+of the data and the question. 
+
+For this reason, you must not treat automated output or *standard pipelines* as self-explanatory. Whenever you use a function, command, or procedure that 
+produces results central to your argument, you must explain (clearly but 
+briefly) what it does and how its output supports your conclusions. In other 
+words: results count only when they are interpreted and justified.
+
+There is one exception. The following functions may be used without providing a detailed description of their internal workings (though you must still interpret 
+the results they produce in your specific analysis):
+
+* Functions from the default R libraries (installed by default with R)
+
+* Functions from the `stats` package (installed by default with R)
+
+* `adf.test()` (package `tseries`)
+
+* `acf1()`, `acf2()` (package `astsa`)
+
+If you use any other function (whether in R or elsewhere), you must explicitly 
+state what it does and why it is appropriate for your purpose, rather than 
+relying on it as a black box.
+
+To check which package a function belongs to, you can type `?[function name]`. 
+At the top of the help page you will find the package name in curly braces.
+
+# Data for this session
+The data used for this session have been simulated. The file, *lts0.Rda*, 
+containing the data, can be found on Moodle. The time series simulated is an ARIMA($p,d,q$) (using `arima.sim()`). The simulation produces 500 observations.
+
+The mean and variance of the Gaussians underlying the ARIMA processes are $0$ 
+and $1$, respectively. The data can be loaded using the following R snippet (make sure to set the working directory as the directory containing *lts0.Rda*).
+
+```{r echo=TRUE}
+# Load data
+load("lts0.Rda")
+
+# Time series
+tser <- lts[[1]]
+
+# Plot
+plot(tser)
+```
+
+# Statistical inference
+
+## Stationarity
+The first impression of a time series is visual. From a plot, it is quite often possible to realise whether the series is stationary or not. A second, and still visual, idea is obtained using the sample autocorrelation function (sample acf), 
+via the R function `acf()`. A slow decay is typical of non stationary series, 
+while a fast (exponential) decay or a truncation are typical of stationary series. Aside from visual inspection, one could use statistical tests; you have already 
+seen in detail the Kolmogorov-Smirnov test, applied via the R function `ks.test()`.
+
+**SOLUTION**
+
+The visual impression of `tser` is of a stationary or slightly non stationary 
+series.
+
+```{r echo=TRUE}
+# Apperance of the time series
+plot(tser)
+```
+
+We can also calculate the sample acf and check that it is not decaying 
+exponentially. Remember that the blue dashed horizontal lines indicate the 
+$95\%$ confidence interval for the distribution of spikes of white noise. Thus, anything sticking outside this interval is statistically significant.
+
+```{r echo=TRUE}
+# ACF
+acf(tser, lag.max=100)
+```
+
+The series is not decaying fast enough and it definitely is non stationary. Differences at lag $1$ will then be calculated. These will be the ARMA model to 
+be studied.
+
+Finally, we can run statistical tests for stationarity. For the 
+Kolmogorov-Smirnov test the observations are split into two (equal or nearly equal) sets and the test is applied to the two sets. Remember 
+that the series has 500 observations.
+
+```{r echo=TRUE}
+# Split observations into two sets
+x <- tser[1:250]
+y <- tser[251:500]
+
+# Kolmogorov-Smirnov test
+ks.test(x,y)
+```
+
+The $p$-value is definitely small so that we can conclude that this series is non stationary.
+
+The same result seems to be reached by another test used to determine 
+stationarity, the *Augmented Dickey-Fuller test* (ADF test), although this is a 
+test rigorously restricted to autoregressive processes, it is customarily 
+applied to any time series. It targets the presence of one or more unit roots 
+in the series. The null and alternative hypotheses are as follows:
+
+* $H_0$: the time series is non-stationary
+
+* $H_1$: the time series is stationary.
+
+If the null hypothesis of the test is rejected, it means that the time series 
+data set does not have a unit root, and it is considered stationary. If the null hypothesis cannot be rejected, it means that the time series data set has a unit root, and it is considered non-stationary. We will not get into the details of 
+this test, but will use the `adf.test()` function from the package `tseries`.
+
+```{r echo=TRUE}
+# Load package tseries for unit root test
+library(tseries)
+
+# ADF test for stationary
+adf.test(tser)
+
+# The default lag (chosen automatically by the function)
+# is k=7. Experience with a couple of larger lags
+adf.test(tser,k=10)
+adf.test(tser,k=15)
+```
+
+The test, consistently, returns a large $p$-values confirming, once again, that 
+this series in non stationary. The lag, `k`, in the test is used to calculate 
+the test statistics. We have neglected (for lack of time) to study the test in detail, but the test statistics is sensitive to the presence of autocorrelation 
+in the process. This, in turn, can be detected only when a sufficient number of 
+lags is considered. When `k` is too small, the autocorrelation might fail to be detected; when `k` is too large the autocorrelation might, again, be masked as 
+it becomes too small (decaying), comparable with statistical noise. The 
+`adf.test()` function selects a value of `k` automatically, but this can be too 
+small. So, it is wise to try a few, increased, values of the lag in the test. If 
+the $p$-value changes, then it is likely that the default value was too small.
+
+## Non stationary series
+If the series is non stationary, then you need to difference it until it becomes stationary. Remember that an ARIMA($p,d,q$) model has the following form
+$$
+\phi(B)(1-B)^dX_t=\theta(B)Z_t,
+$$
+where $\phi$ is the characteristic polynomial for the AR part of ARMA (order $p$), $\theta$ is the characteristic polynomial for the MA part of ARMA (order $q$), and $(1-B)^d$ introduces non-stationarity. The number of times you need to difference 
+the series in order to make it stationary, is the integer parameter, $d$. Differencing is achieved using the R function `diff`.
+
+**SOLUTION**
+
+Differences at lag $1$, using function `diff()`, must be calculated, until the resulting series is stationary.
+
+```{r echo=TRUE}
+# First difference
+DX <- diff(tser)
+
+# Remember: the differenced series has length n-1
+print(length(tser))
+print(length(DX))
+
+# Plots to verify stationarity visually
+plot(DX)
+acf(DX,lag.max=100)
+```
+
+Visually it seems to be clear that the differenced series is stationary. Let us 
+verify it using both Kolmogorov-Smirnov and the ADF tests.
+
+```{r echo=TRUE}
+# Sets for the KS test
+x <- DX[1:250]
+y <- DX[251:499]
+ks.test(x,y)
+
+# ADF test (also increased lags)
+adf.test(DX)
+adf.test(DX,k=10)
+adf.test(DX,k=15)
+``` 
+
+The $p$-value is consistently large for KS and small for ADF, i.e. the null hypothesis (stationarity) holds for KS and the alternative hypothesis (again stationarity) holds for ADF. We will then proceed by considering this series, 
+the differenced series, as stationary and the original series as non stationary, 
+with $d=1$. This parameter is needed when estimating the parameters with 
+`arima()`.
+
+## Determination of the orders of ARMA
+Once stationarity is achieved, an ARMA process, $W_t$, is obtained. We have 
+learnt that this process satisfies the equation
+$$
+\phi(B)W_t=\theta(B)Z_t,
+$$
+so that
+$$
+W_t=(1-B)^dX_t.
+$$
+Basically, $(1-B)^d$ represents the number of times $X_t$ needs differencing, in order to be turned into the stationary ARMA($p,q$) process. To determine $p$ and 
+$q$, use the interplay of the sample acf and sample pacf. Remember, when you have decided that the process is neither a pure AR nor a pure MA process, then you 
+should start with the simplest model, which is ARMA($1,1$). If needed, you can increase $p$ and $q$ gradually, until the agreement with the observations 
+appears satisfactory.
+
+**SOLUTION**
+
+Here we need to plot both sample acf and sample pacf.
+
+```{r echo=TRUE}
+# ACF
+acf(DX)
+
+# PACF
+pacf(DX)
+```
+
+This is a near-textbook scenario, where the acf is gradually decreasing, while 
+the pacf is truncated at lag 3 (lag 5 is just about above the confidence 
+interval lines). Remember that the pacf plot starts at lag 1. Therefore the 
+model appropriate to describe this time series is ARIMA($3,1,0$), as the first difference is an AR($3$) process.
+
+## Estimation of model parameters
+There exists essentially three estimation methods, the method of moments, least squares and maximum likelihood. In R, estimation of the parameters of a model is carried out using the function `arima`. The function uses maximum likelihood by default, although it is possible to change the function's behaviour and make it 
+use least squares, instead (you should get acquainted with this function, before applying it to time series). Besides the estimate of all parameters, `arima` calculates their standard errors. It is therefore possible to write down a $95\%$ confidence interval for each parameter.
+
+The AIC (Akaike Information Criterion) can help taking a decision on the 
+correctness of the model, in the sense that a model is likely to better 
+reproduce observations than another one, if its AIC is smaller than the AIC 
+of the other. The AIC is defined as
+$$
+AIC=2k-2\ln(\hat{L}),
+$$
+where
+
+* $k=p+q+1$ the model's degrees of freedom (essentially the number of 
+parameters)
+
+* $\hat{L}$ is the maximised likelihood of the model (i.e. using the MLEs)
+
+The AIC attempts to balance a model’s fit to the data and the model’s 
+complexity (by penalizing a model if it has a large number of parameters). The 
+AIC is also calculated by the `arima` function.
+
+**SOLUTION**
+
+In the present case, the model seems to be ARIMA($3,1,0$), with very little 
+doubts. In general it is wise to try estimates for models with parameters close 
+to the chosen one, so to appreciate differences, if they exist, and adopt a 
+conscious choice. Here we will try parameter estimation with also 
+ARIMA($2,1,0$) and ARIMA($1,1,1$), assuming for this last choice, that also the 
+pacf was showing a decreasing pattern, rather than truncation.
+
+```{r echo=TRUE}
+# Estimation of ARMA(3,0) parameters for tser
+modelA <- arima(tser,order=c(3,1,0))
+print(modelA)
+
+# 95% confidence interval for the parameters
+modelA$coef-2*sqrt(diag(modelA$var.coef))
+modelA$coef+2*sqrt(diag(modelA$var.coef))
+
+# Estimation of ARMA(2,0) parameters for tser
+modelB <- arima(tser,order=c(2,1,0))
+print(modelB)
+
+# 95% confidence interval for the parameters
+modelB$coef-2*sqrt(diag(modelB$var.coef))
+modelB$coef+2*sqrt(diag(modelB$var.coef))
+
+# Estimation of ARMA(1,1) parameters for tser
+modelC <- arima(tser,order=c(1,1,1))
+print(modelC)
+
+# 95% confidence interval for the parameters
+modelC$coef-2*sqrt(diag(modelC$var.coef))
+modelC$coef+2*sqrt(diag(modelC$var.coef))
+```
+
+Probably the most important piece of information coming from the three models is 
+that the $95\%$ confidence intervals exclude $0$. This means that all these 
+models have significant parameters. But the AIC is smallest for ARIMA($3,1,0$). 
+This is therefore the best model for these data. Furthermore, the estimate for 
+the variance is closest to its correct value, $1$, for ARIMA($3,1,0$). In the simulation for this lab and for the coursework, the variance is always $1$.
+
+The AIC can also be calculated separately using the R function `AIC`.
+
+```{r echo=TRUE}
+# Calculate AIC for ARIMA(3,1,0)
+AIC(modelA)
+```
+
+It could be also calculated with the simple formula above. For the 
+ARIMA($3,1,0$) model, for instance, $k=4$ as the parameters to estimate are $\alpha_1,\alpha_2,\alpha_3,\mu,\sigma^2$, so that the degrees of freedom are 
+$5-1=4$ (this coincides with the $p+q+1$ formula for $k$, given earlier). The likelihood for this estimate is $-718.08$. Therefore:
+$$
+AIC=2k-2\ln(L)=2(4)-2(-718.08)=1444.16
+$$
+as already seen.
+
+## Agreement with data
+Once a model has been defined completely (so that all its parameters are known), 
+it is possible to re-create the original observations, which are now called *estimated observations*. The model found is described by the following equation which includes also a mean, $\mu$, even though the ARMA for the present 
+simulations have $\mu=0$:
+$$
+X_t-\widehat{\mu}=\sum_{i=1}^p \widehat{\alpha}_i(X_{t-i}-\widehat{\mu})+Z_t+
+\sum_{i=1}^q\widehat{\beta}_i Z_{t-i},
+$$
+where $\widehat{\mu}$, $\widehat{\alpha}_i$ and $\widehat{\beta}_i$ are the 
+estimated parameters. If this expression is re-written as
+$$
+Z_t=X_t-\sum_{i=1}^p \widehat{\alpha}_i(X_{t-i}-\widehat{\mu})-
+\sum_{i=1}^q\widehat{\beta}_i Z_{t-i}+\widehat{\mu}
+$$
+The estimated observations, $X_1,\dots,X_n$, make it possible to also calculate 
+the independent Gaussian variables, $Z_1,\dots,Z_{n-1}$, once initial conditions 
+for some of them have been chosen (see lectures). The result is that the 
+so-called *errors of the model*, or *residuals* can be represented by $\widehat{Z}_t$. The analysis of the residuals helps in judging whether the model chosen is satisfactory, or less. For a *good* estimated model, the sequence of residuals $\widehat{Z}_1,\dots,\widehat{Z}_n$ should behave like a realisation of white noise. That is:
+
+* The mean of the residuals should be close to zero.
+
+* The spread of the residuals around the mean is constant over time.
+
+* The autocorrelation between the residuals is negligible.
+
+A visual inspection of the residuals and of their acf helps verifying the above assumption. 
+
+A test can also be performed on the residuals, using a test statistic known as *Ljung-Box statistic*. In fact, this can be used to test whether or not the autocorrelation function of a stationary process is zero. For a sample $X_1 \dots X_n$ from a stationary process with sample autocorrelation $r_k$ at lag $k$, the Ljung-Box statistic is defined as 
+$$
+Q = n(n+2) \sum_{k=1}^m \frac{r_k^2}{n-k},
+$$
+where the integer $m$ is chosen arbitrarily. Under the null hypothesis that the 
+model estimated is adequate (so that the residuals are essentially white noise), 
+the test statistic $Q$ has an asymptotic $\chi^2$ distribution with $m-p-q$ 
+degrees of freedom. This means that for $Q$ larger than some critical value, we reject the null hypothesis
+$$	
+H_0: \rho(\tau) = 0, \qquad \tau \ne 0.
+$$
+You should carry out model verification, including a Ljung-Box test, using the R function `tsdiag()`. Study how it operates and use it to determine whether your estimated model is satisfactory. If you are not happy with your choice, then 
+change $p$ and/or $q$ and/or $d$ and start again.
+
+**SOLUTION**
+
+The verification of the goodness of the model chosen is based on the residuals. 
+A plot of the residuals time series and its sample acf should be compatible 
+with that of white noise.
+
+```{r echo=TRUE}
+# Residuas time series for model A
+resA <- ts(modelA$residuals)
+
+# Plot and sample acf
+plot(resA)
+acf(resA)
+```
+
+This seems to be compatible with white noise. A better function to verify the agreement with the datais the function `tsdiag`, which performs also the Ljung-Box test.
+
+```{r echo=TRUE}
+# Ljung-Box test for ARIMA(3,1,0)
+tsdiag(modelA)
+```
+
+`tsdiag()` returns only plots. The first two are essentially equivalent to what produced above. The third plot the $p$-values corresponding to the test statistic, $Q$, at various lags. If the $p$-value is small, the test statistic is much 
+larger than the corresponding critical value and the acf of the residuals does 
+not correspond to one related to white noise. This is not the case for the model 
+we have chosen (the $p$-values are all quite above the test $\alpha$ value), and therefore the residuals look like white noise, i.e. the model describes the observations in a satisfactory way.
+
+Let us try the same with the other model, ARIMA($1,1,1$).
+
+```{r echo=TRUE}
+# Ljung-Box test for ARIMA(1,1,1)
+tsdiag(modelC)
+```
+
+The $p$-values of the Ljung-Box test for ARIMA($1,1,1$) are clearly not 
+compatible with the residuals being white noise. Therefore, we can be satisfied 
+that the ARIMA($3,1,0$) model describes the data given here in the best way.
+
+It turns out that the simulation that generated `tser` was based indeed on ARIMA($3,1,0$), with $\alpha_1=0.38,\;\alpha_2=-0.46,\;\alpha_3=0.29$. The three estimates are inside their respective confidence intervals:
+$$
+\begin{array}{lc}
+\alpha_1: & (0.30,0.47) \\
+\alpha_2: & (-0.54,-0.38) \\
+\alpha_3: & (0.21,0.38),
+\end{array}
+$$
+We can therefore say, *a posteriori*, that the choice of model was most appropriate.

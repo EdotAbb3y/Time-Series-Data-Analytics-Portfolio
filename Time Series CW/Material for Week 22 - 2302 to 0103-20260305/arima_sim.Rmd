@@ -1,0 +1,112 @@
+---
+title: 'Arima simulations'
+author: 'James Foadi'
+date: 'Semester II - 2026'
+output:
+  pdf_document: default
+  word_document: default
+  html_document:
+    df_print: paged
+---
+
+This session demonstrate the simulation of some ARMA processes, with empirical calculation of the autocorrelation function, overlapped to its estimate.
+
+## The ARMA process with arima.sim
+The MA and AR processes studies in the lectures are special cases of the ARMA($p,q$) process, where $p$ is the order of the AR part and $q$ is the order of the MA part. The full ARMA process can be simulated with an *ad hoc* function called `arima.sim`. If the function is called with $p=0,q\neq 0$ then the process simulated is an MA($q$) process. If it is called with $p\neq 0,q=0$, the process simulated is an AR($p$) process.
+
+Lt us simulate 1000 observations for an MA(1) process and an AR(1) process. Remember that the MA(1) process is
+\begin{equation*}
+X_t=Z_t+\beta Z_{t-1},
+\end{equation*}
+while the AR(1) process is
+\begin{equation*}
+X_t=\alpha X_{t-1}+Z_t
+\end{equation*}
+
+As extra argument, `arima.sim` takes in also the $sigma$ of the $Z_t$ variable of the process, as `sd`.
+
+```{r echo=TRUE}
+# Usual seed to fix random data generation
+set.seed(9912)
+
+# MA(1) process (beta=0.8)
+x1 <- arima.sim(n=1000,model=list(ma=c(0.8)),sd=1)
+
+# Plot
+plot(x1)
+
+# AR(1) process (alpha=0.5)
+x2 <- arima.sim(n=1000,model=list(ar=c(0.5)),sd=1)
+
+# Plot
+plot(x2)
+```
+
+The autocorrelation function for MA(1) should be truncated after lag 1, while the one for AR(1) should be a decaying function.
+
+```{r echo=TRUE}
+# acf for MA(1)
+acf(x1)
+
+# acf for AR(1)
+acf(x2)
+```
+
+The values of the ac.f. found should be close to its theoretical estimate which, for the MA(1) process, is
+\begin{equation*}
+\rho(\tau) = \left\{\begin{array}{ccl}
+1 & \mathrm{if} & \tau=0 \\
+\beta/(1+\beta^2) & \mathrm{if} & \tau=\pm 1 \\
+0 & \mathrm{if} & |\tau| > 1
+\end{array}\right.
+\end{equation*}
+and for the AR(1) process is
+\begin{equation*}
+\rho(\tau) =\alpha^{|\tau|}
+\end{equation*}
+As in the demonstrationwe have $\beta=0.8$ and $\alpha=0.5$, the two functions are
+\begin{equation*}
+\rho(\tau) = \left\{\begin{array}{ccl}
+1 & \mathrm{if} & \tau=0 \\
+0.8/(1+0.8^2) & \mathrm{if} & \tau=\pm 1 \\
+0 & \mathrm{if} & |\tau| > 1
+\end{array}\right.
+\end{equation*}
+for MA(1) and
+\begin{equation*}
+\rho(\tau) =0.5^{|\tau|}
+\end{equation*}
+for AR(1).
+
+```{r echo=TRUE}
+# Empirical and theoretical acf for MA(1)
+acf(x1)
+
+# Height of contribution at tau=1
+spk1 <- 0.8/(1+0.8^2)
+points(c(0,1),c(1,spk1),pch=16,col=2)
+
+# Empirical and theoretical acf for AR(1)
+acf(x2)
+
+# Decay function overlapped to acf
+curve(0.5^x,from=0,to=30,lwd=2,col=2,add=TRUE)
+```
+
+The match seems satisfactory. The spurious empirical peaks are due to the sample size. These peaks gets smaller with more observations. For example, using $n=10000$ observations yields:
+
+```{r echo=TRUE}
+x2 <- arima.sim(n=10000,model=list(ar=c(0.5)),sd=1)
+acf(x2,lag.max=30)
+curve(0.5^x,from=0,to=30,lwd=2,col=2,add=TRUE)
+```
+
+To conclude, just for fun and to anticipate what comes next, let us simulate an ARMA($1,1$) process.
+
+```{r echo=TRUE}
+# ARMA(1,1) with alpha=0.5 and beta=0.8
+x3 <- arima.sim(n=10000,model=list(ma=c(0.8),ar=c(0.5)),sd=1)
+acf(x3,lag.max=30)
+```
+
+We will see later what is the estimate of the ac.f. function for the ARMA($1,1$) process.

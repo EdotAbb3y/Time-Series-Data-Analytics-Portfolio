@@ -1,0 +1,277 @@
+---
+title: 'Correlograms - Solutions'
+author: 'James Foadi'
+date: 'Week 22 - 2025-26'
+output:
+  pdf_document: default
+  word_document: default
+  html_document:
+    df_print: paged
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+solution<-TRUE
+```
+
+
+
+
+# Aims of the session
+Learn to
+
+* Calculate the correlogram of a time series
+
+* Use the correlogram to understand stationarity, trend and seasonality
+
+# Correlograms
+When using the command `acf` in R, or `acf2` in the *astsa* package, a correlogram is produced, illustrating the values of the sample autocorrelation function at different lags, together with approximate $95\%$ confidence intervals for the  autocorrelation coefficients.
+
+Produce the correlograms for the following time series. If instructed to do so, compare the correlogram of the original series with that of the series after suggested transformations, to try and achieve stationarity.
+
+1) `AirPassengers`. The suggested transformation consists of the removal of heteroscedasticity using `log`, followed by a first difference at lag 12 to remove seasonality, followed by a first difference at lag 1 to remove trend.
+
+**SOLUTION**
+
+```{r echo=TRUE}
+# Include astsa for datasets
+library(astsa)
+
+# Seed for random numbers
+set.seed(8116)
+
+# Original series and acf plot
+par(mfrow=c(1,2))
+plot(AirPassengers)
+acf(AirPassengers)
+
+# Transformation suggested
+tAirP <- diff(diff(log(AirPassengers),lag=12))
+par(mfrow=c(1,2))
+plot(tAirP)
+acf(tAirP)
+```
+
+The correlogram for the original series is decreasing slowly as lag increases. This suggests a trend. Peaks at a lag 12, 24, etc (the frequency is 12 observations per year) suggest seasonality. After log transforming and differencing two times, one with lag=12 and the other with lag=1, the new correlogram has lost the feature of the original one, although a significant spike can be seen at time 12 (12 months equal 1 year, this is why the spike falls at $1.0$). This might indicate a residual seasonality.
+
+2) `co2`. The suggested transformation consists of a first difference at lag 1, followed by a first difference at lag 12.
+
+**SOLUTION**
+
+The correlogram of the original data is as follows:
+
+```{r echo=TRUE}
+par(mfrow=c(1,2))
+plot(co2)
+acf(co2)
+```
+
+Again, the slow decrease in autocorrelation with increasing lag suggests non-stationarity. After differencing the series at lag 1 and 12 in an attempt to obtain stationarity, we obtain a series with the following correlogram:
+
+```{r}
+par(mfrow=c(1,2))
+tco2 <- diff(diff(co2),lag=12)
+plot(tco2)
+acf(tco2)
+```
+
+The trend does not show in the correlogram, but some residual seasonality might still be present, as evinced by the spike at lag 12 months (= 1 year).
+
+3) The series in *Recife.csv* (available on Moodle, in the R Sessions section, at Week 21 - the data consists of monthly mean temperatures ($^oC$) in Recife, Brazil, over the 9 years 1953 to 1961). The suggested transformation is a first difference at lag 12.
+
+**SOLUTION**
+
+Data in the *csv* file have to be read and the time series object must be created.
+
+```{r}
+tmp <- read.csv(file="Recife.csv",header=FALSE)
+recife <- ts(tmp,frequency=12,start=c(1953,1))
+par(mfrow=c(1,2))
+plot(recife,ylab="Temperature")
+acf(recife)
+```
+
+The wavelike appearance of this correlogram is typical of a process with manifest seasonality. We could try and eliminate it using a first difference at lag 12.
+
+```{r echo=TRUE}
+trecife <- diff(recife,lag=12)
+plot(trecife,ylab="Residual Temperature")
+acf(trecife)
+```
+
+Most seasonality has been removed, but some of it, as it emerges from the new correlogram, is still present.
+
+4) A simulated AR(1) process with 10000 observations:
+\begin{equation*}
+X_t = 0.9 X_{t-1} + Z_t
+\end{equation*}
+where the variance of the white noise process is 1. No transformation suggested.
+For the simulation, start coding by setting the random generation seed equal 
+to 6118.
+
+**SOLUTION**
+
+As the $\alpha$ of the model is smaller than one in absolute value, the process is weakly stationary and invertible. The time series is simulated using `arima.sim`.
+
+```{r echo=TRUE}
+set.seed(6118)
+ser04 <- arima.sim(n=10000,model=list(ar=c(0.9)),sd=1)
+par(mfrow=c(1,2))
+plot(ser04)
+acf(ser04)
+```
+
+The correlogram shows, as expected, a decay. The theoretical value is
+\begin{equation*}
+\rho(\tau)=0.9^{|\tau|}
+\end{equation*}
+We can check whether this is what the correlogram follows by overlapping the curve.
+
+```{r echo=TRUE}
+acf(ser04)
+curve(0.9^x,from=0,to=40,add=TRUE,lwd=2,col=2)
+```
+
+5) A simulated series (number 4) from the computational lab 1:
+\begin{equation*}
+X_t \sim N\left(0,\frac{t}{100}\right)
+\end{equation*}
+No transformation suggested.
+
+**SOLUTION**
+
+The series simulated is	heteroscedastic.
+
+```{r}
+n <- 1000
+idx <- 1:n/100
+x <- ts(rnorm(n,0,sqrt(idx)))
+par(mfrow=c(1,2))
+plot(x)
+acf(x)
+```
+
+Note a tendency here for the presence of significant higher order lags, compared to a time series with constant variance.
+These higher order significant lags are suggestive of a non-stationary series, and further work would have to be done before we could analyse such data with our existing tools.
+
+# The AR(1) process
+For all values of $\alpha = N\times 0.01$, with $N$ from $-99$ to $99$, simulate 1000 observations of the process 
+\begin{equation*}
+X_t  = \alpha X_{t-1} + Z_t, 
+\end{equation*}
+where $Z_t$ is white noise with variance $1$. Plot the lag 1 and lag 2 autocorrelation coefficients as functions of $\alpha$. Explain the shapes of the resulting plots.
+
+**SOLUTION**
+
+This is an AR(1) series for which the theoretical values of the autocorrelation function at lags 1 and 2 are, respectively, $\rho(1) = \alpha$ and $\rho(2) = \alpha^2$.  This is reflected in the two plots, with sampling error.
+
+```{r}
+N <- c(-99:-1,1:99)*.01
+n <- length(N)
+acf1 <- c()
+acf2 <- c()
+for (i in 1:n){
+ dat <- arima.sim(n=1000,list(ar=N[i]),sd=1)
+ tmp <- acf(dat,plot=FALSE)
+ acf1[i] <- tmp$acf[2]
+ acf2[i] <- tmp$acf[3]
+}
+par(mfrow=c(1,2))
+plot(N,acf1)
+plot(N,acf2)
+```
+
+If the value $N=0$ is not eliminated, you will get a warning. This relates to the value $\alpha=0$, which is degenerate (the AR(1) process coincide with a white noise process).
+
+# The MA(1) process
+For all values of $\beta = N\times 0.01$, with $N$ from $-99$ to $99$, simulate 1000 observations of the process 
+\begin{equation*}
+X_t  = \beta Z_{t-1} + Z_t, 
+\end{equation*}
+where $Z_t$ is white noise with variance $1$. Plot the lag 1 and lag 2 autocorrelation coefficients as functions of $\beta$. Explain the shapes of the resulting plots.
+
+**SOLUTION**
+
+This is an MA(1) process and so 
+\begin{equation*}
+\rho(1) =\frac{\beta}{1+\beta^2}\quad,\quad \rho(2)=0. 
+\end{equation*}
+This is reflected in the two plots, with sampling error. (Note the scale on the second plot!) Note also that the theoretical minimum and maximum values of the autocorrelation function at lag 1 are -0.5 and 0.5 respectively.
+
+```{r, echo=TRUE}
+# N and n come from the previous code snippet
+acf1=vector()
+acf2=vector()
+for (i in 1:n){
+ dat <- arima.sim(n=1000,list(ma=N[i]),sd=1)
+ tmp <- acf(dat,plot=FALSE)
+ acf1[i] <- tmp$acf[2]
+ acf2[i] <- tmp$acf[3]
+}
+par(mfrow=c(1,2))
+plot(N,acf1)
+plot(N,acf2)
+```
+
+
+# More ARMA processes
+Simulate 1000 observations of the following processes with variance 1, and plot the correlogram for each. Comment on the autocorrelation function of each process.
+For the simulation, start coding by setting the random generation seed equal 
+to 7630.
+
+a. ARMA(1,0) process $X_t = 0.7 X_{t-1} + Z_t$
+b. ARMA(2,0) process $X_t = 0.7 X_{t-1} -0.3 X_{t-2} + Z_t$
+c. ARMA(0,1) process $X_t = Z_t + 0.3 Z_{t-1}$
+d. ARMA(0,2) process $X_t = Z_t + 0.3 Z_{t-1} -0.6 Z_{t-2}$
+e. ARMA(1,1) process $X_t = 0.7 X_{t-1} + Z_t + 0.3 Z_{t-1}$.
+
+Note that all these processes are stationary.
+
+**SOLUTION**
+
+**a**
+This is an AR(1) process. For the simulation of this and the other ARMA processes we use `arima.sim`.
+
+```{r, echo=TRUE}
+set.seed(7630)
+arma10 <- arima.sim(n=1000,list(ar=0.7),sd=1)
+acf(arma10)
+```
+
+Here we note the typical autocorrelation function for an AR(1) process. It reduces exponentially at low lags, at the rate of the parameter, 0.7.
+
+**b**
+This is an AR(2) process (which we still haven't studied in detail).
+
+```{r, echo=TRUE}
+arma20 <- arima.sim(n=1000,list(ar=c(0.7,-0.3)),sd=1)
+acf(arma20)
+```
+
+We can observe a typical autocorrelation function for an AR($p$) (with $p > 1$) process. In this specific instance the decay is a sinusoidal decay. It is worth knowing that for AR processes in general, the autocorrelation function does not suggest a model. The partial autocorrelation function (see later in the course) does this.
+
+**c**
+This is an MA(1) process and we know we should expect a cut off after lag 1. The autocorrelation function suggests the parameter $\beta$ for the model, in this case. 
+
+```{r echo=TRUE}
+arma01 <- arima.sim(n=1000,list(ma=0.3),sd=1)
+acf(arma01)
+```
+
+**d**
+The same cut off, but at lag 2, happens for this MA(2) process.
+
+```{r, echo=TRUE}
+arma02 <- arima.sim(n=1000,list(ma=c(0.3,-0.6)),sd=1)
+acf(arma02)
+```
+
+**e**
+The autocorrelation function for a mixed ARMA model, e.g. ARMA(1,1), is often similar to that of an AR model, i.e. it dies slowly or sinusoidally.
+
+```{r echo=TRUE}
+arma11 <- arima.sim(n=1000,list(ar=0.7,ma=0.3),sd=1)
+acf(arma11)
+```
+
+Note: with 1000 observations and simulated series, the autocorrelation functions we have produced are relatively easy to interpret. Real-life time series, or series with much fewer observations, produce correlograms that are more difficult to interpret. You might like to simulate all these 5 processes using just 100 observations in each, and see how less obvious the form of the acfs are.

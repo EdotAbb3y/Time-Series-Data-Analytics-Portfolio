@@ -1,0 +1,225 @@
+---
+title: 'MA32024 Coursework Revisit'
+author: 'Emmanuel Abbey'
+date: '27/02/2026 noon till 13/03/2026 noon'
+output:
+  html_document:
+    df_print: paged
+  word_document: default
+  pdf_document: default
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+solution<-TRUE
+```
+
+# Description of coursework
+For this assignment, you are required to analyse a time series randomly selected 
+from the *lts0.Rda* dataset (containing 2000 time series simulated as 
+ARIMA($p,d,q$) processes). 
+
+Your task is to study the structural features of your series carefully and to develop and justify an appropriate time series model for it. The principles underlying the Box–Jenkins methodology may serve as guidance, but you are 
+expected to exercise independent statistical judgement in determining which modelling steps are warranted and how far the analysis should proceed. 
+
+The coursework will be assessed primarily on the coherence and quality of the reasoning that supports your modelling decisions, including your evaluation of 
+model adequacy. 
+
+A worked illustration is available in the *Coursework Laboratory* material; this should be regarded as guidance rather than a template, and you may adopt 
+alternative lines of investigation where appropriate. 
+
+If you have followed all lectures, studied the related material and followed all
+R sessions, the time required to complete the coursework should be no longer
+than 12 hours.
+
+# Preparation - How to obtain your data
+
+## Creation of a random seed
+The time series to be analysed is different for each student. Your data are 
+obtained using an integer seed, generated using your unique student number. More specifically, the integer seed to generate the random numbers used for the work consists of the last five digits of your unique, 9-digits, student number. Representing a student number with letters,
+
+student number = $abcdefghi$,
+
+the seed number is
+
+seed number = $efghi$
+
+For example, if your unique student number is 179238011, your seed number is 38011. Or, if your unique student number is 179200810, your seed number is 810, because 00810 is interpreted by R as 810.
+
+## Extraction of the time series
+The time series for your coursework is extracted randomly from a binary file 
+named *lts0.Rda*. This file **must be** located in the same directory in which 
+you have transferred this R markdown document, *MA32024_coursework.Rmd*.
+
+By running the code in the R chunk below, you will automatically import the time
+series, called `tser`. This is an objects of class `ts`. If the operation is successful, you should see the time series displayed in a graphic. Once this is done, you are ready for the analysis. 
+
+# Type of time series simulated
+The time series `tser` is a simulation of an ARIMA process, $\{X_t,\;t\in\mathbb{Z}\}$, described by the difference equation
+\begin{equation*}
+\phi(B)(1-B)^dX_t=\theta(B)Z_t,
+\end{equation*}
+where $\phi(\lambda)$ is the AR characteristic polynomial of order $p$, $\theta(\lambda)$ is the MA characteristic polynomial of order $q$, $\{Z_t,\;t\in\mathbb{Z}\}$ a Gaussian white noise process with mean $0$ and 
+standard deviation $1$, and where $B$ is the backward shift operator. The 
+parameters $p$, $q$ and $d$ of the ARIMA($p,d,q$) process are non negative 
+integers to be determined during the analysis.
+
+# R chunk for importing data
+Below is the R chunk needed to get your work started, as instructed earlier. Once executed, please add all necessary text, code and graphics (please, make sure the size of the graphics window is big enough for me to check details) under the line **SOLUTION**. The final work should be uploaded on Crowdmark as a PDF document.
+
+```{r echo=TRUE}
+#************************#
+#!!! VERY IMPORTANT !!!
+#************************#
+# Please, replace the "1" inside set.seed() with your
+# unique seed. Failure to do so WILL result in your work
+# being penalised
+set.seed(86553)
+
+#************************#
+#!!! VERY IMPORTANT !!!
+#
+#  DON'T MODIFY THE LINES
+#  IN THE REMAINING CODE
+#
+#************************#
+# Loading data
+load("lts0.Rda")
+
+# Extracting time series
+idx <- sample(1:1000,size=1)
+tser <- lts[[idx]]
+
+# Test you've got the time series in the workspace
+plot(tser)
+```
+
+**SOLUTION**
+
+### \underline{Visual Inspection and First Insights} <bn>
+
+From looking at the time series process alone, the data constantly fluctuates around 0, with a few sharp peaks and troughs occurring throughout. There doesn't seem to be a noticeable upward or downward trend, nor an overtly obvious cue of seasonality within the process. The variance also doesn't seem to visibly change with time as its spread of values remain fairly fixed, suggesting that homoscedascity may hold within this process.
+
+### \underline{Autocorrelation and partial autocorrelation plots} <bn>
+
+Utilising the `acf` function, the following correlogram is produced: 
+```{r}
+## Obtains the length of the time series process
+length(tser)
+
+## Constructs a correlogram including the 95% confidence interval bounds
+acf(tser,type="correlation", lag.max = 50,
+    main = "Autocorrelation plot with 95% CI")
+library(tseries)
+adf.test(tser)
+```
+
+Here the 95% confidence interval (as shown from the dashed blue lines) is derived by 
+
+$$(\frac{-1.96}{\sqrt{\text{No. of observations}}},\frac{1.96}{\sqrt{\text{No. of observations}}})$$
+
+As there are 500 observations, the confidence interval is evaluated to be (-0.0877,0.0877) to 3 significant figures. 
+    From this plot, as the number of lags increase, the autocorrelation spikes generally stay close to 0 with no noticeable systematic pattern for around the first 300-350 lags excluding the first spike at which the lag is equal to 0, and from 350 lags onwards the spikes gradually decay to negligible amounts. The majority of the spikes are statistically insignificant as they lie within bounds of the confidence interval with some scarce exceptions, hence the original data may be deemed to be stationary. 
+    To soundly verify this, the Kolmogorv-Smirnov and Augmented Dickney-Fuller tests are used with the following hypotheses:
+    
+- $H_{\text{K-S},0}:\text{ The time series values are drawn from a specific distribution (in this case, from  }\mathcal{N}(0,1^{2}))$
+
+- $H_{\text{K-S},1}:\text{ The time series values are not drawn from }\mathcal{N}(0,1^{2})$ <bn> <bn>
+
+- $H_{\text{ADF},0}:\text{ The time series contains a unit root, hence the process is non-stationary}$
+
+- $H_{\text{ADF},1}:\text{ The time series does not contain a unit root, hence the process is non-stationary}$
+```{r}
+##Splitting the time series into 2 chunks and
+## conducting a K-S test
+x <- tser[1:250]
+y <- tser[251:500]
+ks.test(x,y)
+
+##Conducting the ADF test
+adf.test(tser)
+```
+Comparing the p-value to a fixed significance value of 0.05 for instance in the K-S test implies that rejecting the null hypothesis fails --- the 2 chunks `x` and `y` are indeed drawn from the same distribution. Conversely, conducting an ADF-test yields a p value less than 0.05, in which the null hypothesis is successfully rejected. From this it can be inferred that the process does not contain a unit root, implying stationarity holds.  As a result, differencing is not required to model this process, and so the designated time series is to be of the form
+
+$$\text{ARIMA(p,0,q) =  ARMA(p,q)}.$$<bn>
+$$\implies \phi(B)(1-B)^{0}X_{t}= \theta(B)Z_{t}$$
+$$\implies \phi(B)X_{t}= \theta(B)Z_{t}.$$
+Furthermore, conducting an ADF resulted in rejecting the null hypothesis, the root $|\phi| < 1$.
+
+
+As there isn't a noticeable ACF cutoff after some non-zero lag $q$, this ACF plot may suggest that for the time series of the form ARMA(p,q), the lag cutoff q should equate to 0. To determine the value of p, a partial autocorrelation plot is produced:
+
+```{r}
+## Obtains the length of the time series process
+
+## Constructs a correlogram including the 95% confidence interval bounds
+pacf(tser, lag.max = 500,
+    main = "Partial autocorrelation plot with 95% CI ")
+```
+Here the partial autocorrelation plot shows that almost all of the spikes that lie close to 0 lie within the confidence interval bounds with a few that breach out of this interval. The PACF does not seem to show a cutoff up to lag p, implying that p must also be close to 0. As a result, the time series is speculated to be of the form
+
+$$\text{ARMA(0,0),}$$
+which is the form of a Gaussian white noise process.
+
+###\underline{Fitting the model}
+
+Here the time series is modelled as an ARIMA(0,0,0) process, and is compared to models that contain exclusively a non-zero autoregressive, and moving average component respectively, along with the simplest case of an ARMA(p,q) process for non-zero values of p and q --- ARIMA(1,0,1).
+
+
+```{r}
+# Estimation of ARIMA(0,0) parameters for tser and constructing a 
+##95% CI for the coefficients
+model1 <- arima(tser,order=c(0,0,0))
+print(model1)
+confint(model1, level = 0.95)
+
+##ARIMA process model with non-zero autoregressive component, i.e. ARIMA(1,0,0):
+model2 <- arima(tser,order=c(1,0,0))
+print(model2)
+confint(model2, level = 0.95)
+
+##ARIMA process model with non-zero moving-average component, i.e. ARIMA(0,0,1):
+model3 <- arima(tser,order=c(0,0,1))
+print(model3)
+confint(model3, level = 0.95)
+
+##ARIMA process model with non-zero autoregressive and 
+##moving-average components (ARIMA(1,0,1)):
+model4 <- arima(tser,order=c(1,0,1))
+print(model4)
+confint(model4, level = 0.95)
+```
+
+From these results produced, a model to rule out definitely would be the ARIMA(1,0,1) model; its standard errors for autoregressive and moving average components along with its confidence intervals for their respective coefficients output `NaN`s, due to an optimisation/convergence problem. The first model attains an Aikaike Information Criterion value of 1,462.9 while the next two both share an AIC value of 1464.7, all to one decimal place, implying that ARIMA(0,0,0) would be the best model to choose out of the three although the differences in AIC is not drastic. Furthermore, the test statistics obtained from dividing the coefficient estimates by its standard value for the AR/ MA models are given bu
+
+  $$\text{T.S.}_{AR} = \frac{-0.0184}{0.0448} =-0.411, \hspace{2cm}{T.S.}_{MA} = \frac{-0.0189}{0.0449} = -0.416 \text{ both to 2 s.f.},$$
+  
+  both of which imply that utilising autoregressive and moving average components are not statistically significant in fitting this specific model.
+  
+  \quad To sdetermine whether the residuals of an ARIMA model are independently distributed, a Ljung-Box test is conducted with each of the 4 models via the use of `tsdiag`, which produces residual plots against time, the autocorrelation function plots of residuals, and p-values obtained for the Ljung-Box statistics:
+
+```{r, out.width = '70%', out.height = '35%', fig.align='center'}
+
+##Ljung-Box Test for 1st model
+tsdiag(model1)
+Box.test(residuals(model1), lag = 50, type = "Ljung-Box")
+##Ljung-Box Test for 2nd model
+tsdiag(model2)
+Box.test(residuals(model2), lag = 50, type = "Ljung-Box")
+##Ljung-Box Test for 3rd model
+tsdiag(model3)
+Box.test(residuals(model3), lag = 50, type = "Ljung-Box")
+##Ljung-Box Test for 4th model
+tsdiag(model4)
+Box.test(residuals(model4), lag = 50, type = "Ljung-Box")
+```
+The plots for all models exhibit similar results --- p-values greatly above the significance level of 0.05 in terms of Ljung-Box statistic plots, autocorrelation plots akin to white noise processes (the majority of the spikes lying within the confidence interval without any initial/patterned breaches), and similar time series produced by plotting residuals over time. Given the standardized residuals exhibit white noise behavior model along with how adding autoregressive and moving average components are not statistically significant, the model that reflects the designateed time series plot is ARIMA(0,0,0)
+   
+  
+  
+  
+  
+
+
+
+
