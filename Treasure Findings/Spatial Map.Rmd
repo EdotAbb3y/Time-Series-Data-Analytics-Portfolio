@@ -1,0 +1,25 @@
+---
+title: "Treasure Findings (1998-2026)"
+author: "Emmanuel Abbey"
+date: "2026-12-22"
+output: html_document
+---
+
+```{r}
+library(ggplot2)
+library(maps)
+```
+
+```{r}
+worldmap = map_data('world')
+
+ggplot() + geom_polygon(data = worldmap, 
+                        aes(x = long, 
+                            y = lat, 
+                            group = group
+                            ),fill = 'gray80',
+                            color = 'black') + 
+  coord_fixed(ratio = 1.5,
+              xlim = c(-10,3), 
+              ylim = c(50.3, 59))
+```
